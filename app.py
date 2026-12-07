@@ -684,7 +684,7 @@ def get_domain_telemetry(
     if domain_key == "weather":
         lat, lon = CITY_COORDS.get(entity, (50.1109, 8.6821))
         ok, payload = fetch_open_meteo(lat, lon)
-        if ok:
+        if ok and "features" in payload:
             return {
                 "is_live": True,
                 "source_badge": "LIVE • Open-Meteo",
@@ -693,9 +693,27 @@ def get_domain_telemetry(
                     "provider": "Open-Meteo Atmospheric Forecast API",
                     "entity": entity,
                     "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-                    "telemetry": payload["raw"],
+                    "telemetry": payload.get("raw", {}),
                 },
             }
+        vals = {
+            "precip_prob": float(rng.randint(15, 75)),
+            "pressure_drop": round(rng.uniform(-2.0, 4.5), 2),
+            "humidity_850": float(rng.randint(45, 92)),
+            "wind_gusts": float(rng.randint(12, 52)),
+            "cloud_cover": float(rng.randint(20, 95)),
+        }
+        return {
+            "is_live": False,
+            "source_badge": "SANDBOX • Open-Meteo Fallback",
+            "values": vals,
+            "raw_json": {
+                "provider": "Open-Meteo Fallback Schema",
+                "entity": entity,
+                "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                "extracted_signals": vals,
+            },
+        }
 
     if domain_key == "traffic":
         city_key = (
@@ -1193,10 +1211,10 @@ with left_col:
     for feat in active_dom_meta["features"]:
         f_key = feat["key"]
         slider_state_key = f"slider_{st.session_state.active_domain}_{f_key}"
+        live_val = float(bundle.get("values", {}).get(f_key, feat["neutral"]))
         if slider_state_key not in st.session_state:
-            st.session_state[slider_state_key] = float(bundle["values"][f_key])
+            st.session_state[slider_state_key] = live_val
 
-        live_val = float(bundle["values"][f_key])
         cur_val = float(st.session_state[slider_state_key])
         modified_tag = " *(modified)*" if abs(cur_val - live_val) > 1e-6 else ""
 
@@ -1216,7 +1234,7 @@ with left_col:
             for feat in active_dom_meta["features"]:
                 fk = feat["key"]
                 st.session_state[f"slider_{st.session_state.active_domain}_{fk}"] = float(
-                    bundle["values"][fk]
+                    bundle.get("values", {}).get(fk, feat["neutral"])
                 )
             st.rerun()
     with btn_neutral_col:
