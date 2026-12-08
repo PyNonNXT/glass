@@ -714,7 +714,38 @@ def _call_openai_compat(url: str, api_key: str, model: str, payload_json: str) -
         return ""
     return ""
 
+def answer_general_eli5(
+    question: str,
+    gemini_key: str = "",
+    groq_key: str = "",
+) -> Tuple[str, str]:
+    clean_q = (question or "").strip()
+    if not clean_q:
+        return "Ask any general question and I will explain it in simple, kid-friendly words.", "LOCAL ELI5"
 
+    prompt_json = json.dumps({"general_question": clean_q})
+    gemini_text = _call_openai_compat(
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        gemini_key,
+        "gemini-3.1-flash-lite",
+        prompt_json,
+    )
+    if gemini_text:
+        return gemini_text, "GEMINI FLASH-LITE ELI5"
+
+    groq_text = _call_openai_compat(
+        "https://api.groq.com/openai/v1/chat/completions",
+        groq_key,
+        "openai/gpt-oss-120b",
+        prompt_json,
+    )
+    if groq_text:
+        return groq_text, "GROQ BACKUP ELI5"
+
+    return (
+        f"Here is a simple take on \"{clean_q}\": break the big idea into one small picture at a time, "
+        "check what happens first, and see what changes next."
+    ), "LOCAL ELI5"
 def explain_like_five(
     question: str,
     entity: str,
