@@ -1009,20 +1009,60 @@ def get_domain_telemetry(
     }
 
 
-def route_custom_question(question: str) -> str:
-    q = question.lower()
-    if any(w in q for w in ["goal", "match", "win", "bundesliga", "frankfurt", "bayern", "freiburg", "xg", "press", "team", "football", "soccer"]):
-        return "football"
-    if any(w in q for w in ["flight", "plane", "land", "airport", "delay", "airbus", "boeing", "lufthansa", "runway", "holding", "lh", "ba", "ai"]):
-        return "aviation"
-    if any(w in q for w in ["rain", "storm", "wind", "weather", "temperature", "humidity", "pressure", "cloud", "forecast"]):
-        return "weather"
-    if any(w in q for w in ["traffic", "commute", "road", "highway", "jam", "drive", "minutes", "congestion", "corridor", "metro"]):
-        return "traffic"
-    if any(w in q for w in ["stock", "share", "market", "close", "nvda", "sap", "airbus", "infy", "volume", "vwap", "price", "bull", "bear"]):
-        return "stocks"
-    return "football"
+DOMAIN_KEYWORDS = {
+    "football": [
+        "goal", "match", "win", "bundesliga", "frankfurt", "bayern", "freiburg",
+        "xg", "press", "team", "football", "soccer", "clean sheet", "score",
+    ],
+    "aviation": [
+        "flight", "plane", "land", "airport", "delay", "airbus", "boeing",
+        "lufthansa", "runway", "holding", "lh", "ba", "ai", "turbulence",
+    ],
+    "weather": [
+        "rain", "storm", "wind", "weather", "temperature", "humidity",
+        "pressure", "cloud", "forecast",
+    ],
+    "traffic": [
+        "traffic", "commute", "road", "highway", "jam", "drive", "minutes",
+        "congestion", "corridor", "metro",
+    ],
+    "stocks": [
+        "stock", "share", "market", "close", "nvda", "sap", "airbus", "infy",
+        "volume", "vwap", "price", "bull", "bear",
+    ],
+}
 
+
+def route_custom_question(
+    question: str,
+    domains_meta: Dict[str, Any],
+    current_domain: str,
+    current_entity: str,
+) -> Tuple[str, str, str]:
+    clean_q = (question or "").strip()
+    lower_q = clean_q.lower()
+
+    for dom_key, dom_info in domains_meta.items():
+        for ent in dom_info.get("entities", []):
+            if ent.lower() in lower_q:
+                return "domain", dom_key, ent
+
+    best_dom = ""
+    best_hits = 0
+    for dom_key, words in DOMAIN_KEYWORDS.items():
+        if dom_key not in domains_meta:
+            continue
+        hits = sum(1 for w in words if w in lower_q)
+        if hits > best_hits:
+            best_hits = hits
+            best_dom = dom_key
+
+    if best_hits >= 1 and best_dom:
+        entities = domains_meta[best_dom].get("entities", [])
+        chosen_ent = current_entity if current_domain == best_dom and current_entity in entities else (entities[0] if entities else current_entity)
+        return "domain", best_dom, chosen_ent
+
+    return "general", current_domain, current_entity
 
 CALIBRATION_BANK: List[Dict[str, Any]] = [
     {
