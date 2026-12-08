@@ -1228,9 +1228,9 @@ with left_col:
         )
         current_inputs[f_key] = float(val)
 
-  btn_reset_col, btn_neutral_col = st.columns(2)
-    with btn_reset_col:
-        if st.button("Reset to Live API Values", use_container_width=True):
+        btn_reset_col, btn_neutral_col = st.columns(2)
+        with btn_reset_col:
+         if st.button("Reset to Live API Values", use_container_width=True):
             st.session_state.live_slider_targets = {
                 f"{st.session_state.active_domain}_{feat['key']}": float(
                     bundle.get("values", {}).get(feat["key"], feat["neutral"])
@@ -1239,8 +1239,8 @@ with left_col:
             }
             st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
             st.rerun()
-    with btn_neutral_col:
-        if st.button("Set All to Neutral Baseline", use_container_width=True):
+        with btn_neutral_col:
+         if st.button("Set All to Neutral Baseline", use_container_width=True):
             st.session_state.live_slider_targets = {
                 f"{st.session_state.active_domain}_{feat['key']}": float(feat["neutral"])
                 for feat in active_dom_meta["features"]
@@ -1248,8 +1248,8 @@ with left_col:
             st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
             st.rerun()
 
-    with st.expander("Inspect Raw API Payload (JSON)", expanded=False):
-        st.json(bundle["raw_json"])
+        with st.expander("Inspect Raw API Payload (JSON)", expanded=False):
+            st.json(bundle["raw_json"])
 
 
 explanation = model.predict_and_explain(current_inputs)
