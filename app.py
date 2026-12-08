@@ -1353,15 +1353,26 @@ with custom_c1:
     )
 with custom_c2:
     if st.button("Ask Custom Question", use_container_width=True, type="primary"):
-        if custom_q.strip():
-            routed_domain = route_custom_question(custom_q)
-            routed_entity = DOMAINS[routed_domain]["entities"][0]
-            load_domain_state(
-                routed_domain,
-                routed_entity,
-                custom_q.strip(),
-                refresh_nonce=st.session_state.fetch_nonce,
+        clean_q = (custom_q or "").strip()
+        if clean_q:
+            st.session_state.fetch_nonce = st.session_state.get("fetch_nonce", 0) + 1
+            route_kind, routed_domain, routed_entity = route_custom_question(
+                clean_q,
+                DOMAINS,
+                st.session_state.active_domain,
+                st.session_state.active_entity,
             )
+            if route_kind == "domain":
+                st.session_state.general_question_active = False
+                load_domain_state(
+                    routed_domain,
+                    routed_entity,
+                    clean_q,
+                    refresh_nonce=st.session_state.fetch_nonce,
+                )
+            else:
+                st.session_state.general_question_active = True
+                st.session_state.general_question_text = clean_q
             st.rerun()
 with custom_c3:
     if st.button("Pull Fresh Feed", use_container_width=True):
