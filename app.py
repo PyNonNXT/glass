@@ -1059,7 +1059,11 @@ def route_custom_question(
 
     if best_hits >= 1 and best_dom:
         entities = domains_meta[best_dom].get("entities", [])
-        chosen_ent = current_entity if current_domain == best_dom and current_entity in entities else (entities[0] if entities else current_entity)
+        chosen_ent = (
+            current_entity
+            if current_domain == best_dom and current_entity in entities
+            else (entities[0] if entities else current_entity)
+        )
         return "domain", best_dom, chosen_ent
 
     return "general", current_domain, current_entity
