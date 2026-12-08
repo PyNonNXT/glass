@@ -1207,57 +1207,49 @@ with left_col:
         "Drag any slider below to simulate how the neural network recalculates probability and feature interactions."
     )
 
+    ver = st.session_state.get("slider_version", 0)
+    targets = st.session_state.get("live_slider_targets", {})
+
     current_inputs: Dict[str, float] = {}
     for feat in active_dom_meta["features"]:
         f_key = feat["key"]
-        slider_state_key = f"slider_{st.session_state.active_domain}_{f_key}"
-        live_val = float(bundle.get("values", {}).get(f_key, feat["neutral"]))
-        if slider_state_key not in st.session_state:
-            st.session_state[slider_state_key] = live_val
-
-        cur_val = float(st.session_state[slider_state_key])
-        modified_tag = " *(modified)*" if abs(cur_val - live_val) > 1e-6 else ""
+        target_key = f"{st.session_state.active_domain}_{f_key}"
+        live_val = float(targets.get(target_key, bundle.get("values", {}).get(f_key, feat["neutral"])))
+        slider_state_key = f"slider_{target_key}_v{ver}"
 
         val = st.slider(
-            f"{feat['name']} ({feat['unit']}){modified_tag}",
+            f"{feat['name']} ({feat['unit']})",
             min_value=float(feat["min"]),
             max_value=float(feat["max"]),
+            value=live_val,
             step=float(feat["step"]),
             key=slider_state_key,
             help=feat["desc"],
         )
         current_inputs[f_key] = float(val)
 
-        btn_reset_col, btn_neutral_col = st.columns(2)
-        with btn_reset_col:
-            if st.button(
-                "Reset to Live API Values",
-                use_container_width=True,
-                key=f"reset_live_{st.session_state.active_domain}_{st.session_state.get('slider_version', 0)}",
-            ):
-                st.session_state.live_slider_targets = {
-                    f"{st.session_state.active_domain}_{feat['key']}": float(
+    btn_reset_col, btn_neutral_col = st.columns(2)
+    with btn_reset_col:
+        if st.button("Reset to Live API Values", use_container_width=True, key="howscore_btn_reset_live"):
+            st.session_state.live_slider_targets = {
+                f"{st.session_state.active_domain}_{feat['key']}": float(
                     bundle.get("values", {}).get(feat["key"], feat["neutral"])
-                    )
-                    for feat in active_dom_meta["features"]
-                }
-                st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
-                st.rerun()
-        with btn_neutral_col:
-            if st.button(
-                "Set All to Neutral Baseline",
-                use_container_width=True,
-                key=f"reset_neutral_{st.session_state.active_domain}_{st.session_state.get('slider_version', 0)}",
-            ):
-                st.session_state.live_slider_targets = {
-                    f"{st.session_state.active_domain}_{feat['key']}": float(feat["neutral"])
-                    for feat in active_dom_meta["features"]
-                }
-                st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
-                st.rerun()
+                )
+                for feat in active_dom_meta["features"]
+            }
+            st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
+            st.rerun()
+    with btn_neutral_col:
+        if st.button("Set All to Neutral Baseline", use_container_width=True, key="howscore_btn_reset_neutral"):
+            st.session_state.live_slider_targets = {
+                f"{st.session_state.active_domain}_{feat['key']}": float(feat["neutral"])
+                for feat in active_dom_meta["features"]
+            }
+            st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
+            st.rerun()
 
-        with st.expander("Inspect Raw API Payload (JSON)", expanded=False):
-            st.json(bundle["raw_json"])
+    with st.expander("Inspect Raw API Payload (JSON)", expanded=False):
+        st.json(bundle["raw_json"])
 
 
 explanation = model.predict_and_explain(current_inputs)
