@@ -2,7 +2,8 @@ import math
 import random
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
-
+import json
+import os
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -672,7 +673,114 @@ def fetch_open_meteo(lat: float, lon: float) -> Tuple[bool, Dict[str, Any]]:
     except Exception as exc:
         return False, {"error": str(exc)}
 
+def _call_openai_compat(url: str, api_key: str, model: str, payload_json: str) -> str:
+    clean_key = (api_key or "").strip()
+    if not clean_key:
+        return ""
+    try:
+        resp = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {clean_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model,
+                "temperature": 0.6,
+                "max_tokens": 140,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Explain probability numbers like talking to a smart 5-year-old. "
+                            "Use 2-3 short sentences, zero jargon, no math formulas, and keep "
+                            "the exact starting and final percentages accurate to the input."
+                        ),
+                    },
+                    {
+                        "role": "user",
+                        "content": payload_json,
+                    },
+                ],
+            },
+            timeout=6.0,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        choices = data.get("choices") or []
+        if choices:
+            return (choices[0].get("message", {}).get("content") or "").strip()
+    except Exception:
+        return ""
+    return ""
 
+
+def explain_like_five(
+    question: str,
+    entity: str,
+    final_p: float,
+    base_p: float,
+    contributions: List[Dict[str, Any]],
+    synergy_label: str,
+    synergy_delta_pct: float,
+    gemini_key: str = "",
+    groq_key: str = "",
+) -> Tuple[str, str]:
+    top_items = sorted(contributions, key=lambda x: abs(x["delta_pct"]), reverse=True)[:3]
+    summary_payload = json.dumps(
+        {
+            "question": question,
+            "target": entity,
+            "starting_chance_pct": round(base_p, 1),
+            "final_chance_pct": round(final_p, 1),
+            "top_clues": [
+                {
+                    "clue": c["name"],
+                    "value": f"{c['raw_value']} {c['unit']}",
+                    "change_pct": round(c["delta_pct"], 1),
+                }
+                for c in top_items
+            ],
+            "team_up_clue": {
+                "name": synergy_label,
+                "change_pct": round(synergy_delta_pct, 1),
+            },
+        }
+    )
+
+    gemini_text = _call_openai_compat(
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        gemini_key,
+        "gemini-3.1-flash-lite",
+        summary_payload,
+    )
+    if gemini_text:
+        return gemini_text, "GEMINI FLASH-LITE ELI5"
+
+    groq_text = _call_openai_compat(
+        "https://api.groq.com/openai/v1/chat/completions",
+        groq_key,
+        "openai/gpt-oss-120b",
+        summary_payload,
+    )
+    if groq_text:
+        return groq_text, "GROQ BACKUP ELI5"
+
+    strongest = top_items[0] if top_items else None
+    clue_line = ""
+    if strongest:
+        direction = "pushed the chance up" if strongest["delta_pct"] >= 0 else "pulled the chance down"
+        clue_line = f" The biggest clue was {strongest['name']}, which {direction}."
+    team_line = ""
+    if abs(synergy_delta_pct) >= 1.0:
+        team_line = " Two clues also teamed up to give an extra boost." if synergy_delta_pct > 0 else " Two clues teamed up to hold things back."
+
+    fallback_text = (
+        f"Imagine we start at {base_p:.0f} out of 100 on a fairness dial for {entity}.{clue_line}{team_line} "
+        f"Put together, the score lands at {final_p:.0f} out of 100."
+    )
+    return fallback_text, "LOCAL ELI5"
+    
 def get_domain_telemetry(
     domain_key: str,
     entity: str,
@@ -1066,6 +1174,8 @@ with st.sidebar:
     st.text_input("Finnhub / Market API Key", type="password", key="key_finnhub")
     st.text_input("Football-Data / Opta Token", type="password", key="key_football")
     st.text_input("Flightradar24 Explorer Token", type="password", key="key_fr24")
+    st.text_input("Gemini API Key (Primary ELI5)", type="password", key="key_gemini")
+    st.text_input("Groq API Key (Backup ELI5)", type="password", key="key_groq")
     st.divider()
     if st.button("Reset Exhibit to Default Demo", use_container_width=True):
         st.session_state.fetch_nonce = 0
@@ -1317,7 +1427,26 @@ with right_col:
         """,
         unsafe_allow_html=True,
     )
-
+    eli5_cache_key = (
+        st.session_state.active_domain,
+        st.session_state.active_entity,
+        round(final_p, 1),
+    )
+    eli5_cache = st.session_state.setdefault("eli5_cache", {})
+    if eli5_cache_key not in eli5_cache:
+        eli5_cache[eli5_cache_key] = explain_like_five(
+            question=st.session_state.active_question,
+            entity=st.session_state.active_entity,
+            final_p=final_p,
+            base_p=base_p,
+            contributions=explanation["contributions"],
+            synergy_label=explanation["synergy_label"],
+            synergy_delta_pct=explanation["synergy_delta_pct"],
+            gemini_key=st.session_state.get("key_gemini") or os.getenv("GEMINI_API_KEY", ""),
+            groq_key=st.session_state.get("key_groq") or os.getenv("GROQ_API_KEY", ""),
+        )
+    eli5_text, eli5_tag = eli5_cache[eli5_cache_key]
+    st.info(f"**{eli5_tag}:** {eli5_text}")
     labels = ["Base Prior"]
     measures = ["absolute"]
     values = [round(base_p, 2)]
