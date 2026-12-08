@@ -1230,23 +1230,31 @@ with left_col:
 
         btn_reset_col, btn_neutral_col = st.columns(2)
         with btn_reset_col:
-         if st.button("Reset to Live API Values", use_container_width=True):
-            st.session_state.live_slider_targets = {
-                f"{st.session_state.active_domain}_{feat['key']}": float(
+            if st.button(
+                "Reset to Live API Values",
+                use_container_width=True,
+                key=f"reset_live_{st.session_state.active_domain}_{st.session_state.get('slider_version', 0)}",
+            ):
+                st.session_state.live_slider_targets = {
+                    f"{st.session_state.active_domain}_{feat['key']}": float(
                     bundle.get("values", {}).get(feat["key"], feat["neutral"])
-                )
-                for feat in active_dom_meta["features"]
-            }
-            st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
-            st.rerun()
+                    )
+                    for feat in active_dom_meta["features"]
+                }
+                st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
+                st.rerun()
         with btn_neutral_col:
-         if st.button("Set All to Neutral Baseline", use_container_width=True):
-            st.session_state.live_slider_targets = {
-                f"{st.session_state.active_domain}_{feat['key']}": float(feat["neutral"])
-                for feat in active_dom_meta["features"]
-            }
-            st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
-            st.rerun()
+            if st.button(
+                "Set All to Neutral Baseline",
+                use_container_width=True,
+                key=f"reset_neutral_{st.session_state.active_domain}_{st.session_state.get('slider_version', 0)}",
+            ):
+                st.session_state.live_slider_targets = {
+                    f"{st.session_state.active_domain}_{feat['key']}": float(feat["neutral"])
+                    for feat in active_dom_meta["features"]
+                }
+                st.session_state.slider_version = st.session_state.get("slider_version", 0) + 1
+                st.rerun()
 
         with st.expander("Inspect Raw API Payload (JSON)", expanded=False):
             st.json(bundle["raw_json"])
